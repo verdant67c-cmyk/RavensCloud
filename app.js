@@ -16,6 +16,7 @@ let keys = [
   { name: 'staging', created: 'Created Oct 12, 2024', value: 'rc_test_••••••••••••••••9c1b' }
 ];
 const $ = (selector, root = document) => root.querySelector(selector);
+const escapeHtml = value => String(value).replace(/[&<>"']/g, character => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[character]);
 const toast = (message) => {
   const element = $('#toast');
   element.textContent = message;
@@ -34,7 +35,7 @@ function renderCatalog() {
   $('#catalog-grid').innerHTML = catalog.map(item => `<article class="catalog-card"><div class="catalog-top"><span class="model-logo ${item.style}">${item.logo}</span><strong>${item.name}</strong></div><p>${item.description}</p><div class="catalog-meta"><span>${item.size}</span><span>${item.hardware}</span></div><button class="button button-outline catalog-deploy" data-model="${item.name}">Deploy model <span>→</span></button></article>`).join('');
 }
 function renderKeys() {
-  $('#key-list').innerHTML = keys.map(key => `<div class="key-row"><span class="key-symbol">⌘</span><span class="key-detail"><strong>${key.name}</strong><small>${key.created}</small></span><code class="key-value">${key.value}</code></div>`).join('');
+  $('#key-list').innerHTML = keys.map(key => `<div class="key-row"><span class="key-symbol">⌘</span><span class="key-detail"><strong>${escapeHtml(key.name)}</strong><small>${key.created}</small></span><code class="key-value">${key.value}</code></div>`).join('');
 }
 function navigate(page) {
   const validPage = document.getElementById(`page-${page}`) ? page : 'overview';
