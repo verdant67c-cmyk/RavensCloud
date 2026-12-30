@@ -15,6 +15,19 @@ let keys = [
   { name: 'production-app', created: 'Created Oct 20, 2024', value: 'rc_live_••••••••••••••••4f2a' },
   { name: 'staging', created: 'Created Oct 12, 2024', value: 'rc_test_••••••••••••••••9c1b' }
 ];
+const STORAGE_KEY = 'ravenscloud-dashboard-state';
+try {
+  const saved = JSON.parse(localStorage.getItem(STORAGE_KEY));
+  if (saved && Array.isArray(saved.deployments) && Array.isArray(saved.keys)) {
+    deployments.splice(0, deployments.length, ...saved.deployments);
+    keys = saved.keys;
+  }
+} catch (_) {}
+const persist = () => {
+  try {
+    localStorage.setItem(STORAGE_KEY, JSON.stringify({ deployments, keys }));
+  } catch (_) {}
+};
 const $ = (selector, root = document) => root.querySelector(selector);
 const escapeHtml = value => String(value).replace(/[&<>"']/g, character => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[character]);
 const toast = (message) => {
@@ -25,17 +38,19 @@ const toast = (message) => {
   toast.timer = setTimeout(() => element.classList.remove('show'), 2600);
 };
 function renderDeployments() {
-  const html = deployments.map(item => `<tr><td><div class="model-cell"><span class="model-logo ${item.style}">${item.logo}</span><span><strong>${item.model}</strong><small>${item.endpoint}</small></span></div></td><td><span class="status"><i></i>Running</span></td><td>${item.requests}</td><td>${item.latency}</td><td><button class="row-menu" aria-label="${item.endpoint} options">···</button></td></tr>`).join('');
+  const html = deployments.map(item => `<tr><td><div class="model-cell"><span class="model-logo ${item.style}">${escapeHtml(item.logo)}</span><span><strong>${escapeHtml(item.model)}</strong><small>${escapeHtml(item.endpoint)}</small></span></div></td><td><span class="status"><i></i>Running</span></td><td>${escapeHtml(item.requests)}</td><td>${escapeHtml(item.latency)}</td><td><button class="row-menu" data-delete-deployment="${escapeHtml(item.endpoint)}" aria-label="Delete ${escapeHtml(item.endpoint)}">···</button></td></tr>`).join('');
   $('#deployment-rows').innerHTML = html;
   $('#all-deployment-rows').innerHTML = html;
   $('#metric-endpoints').textContent = deployments.length;
   $('#deployment-count').textContent = deployments.length;
 }
 function renderCatalog() {
-  $('#catalog-grid').innerHTML = catalog.map(item => `<article class="catalog-card"><div class="catalog-top"><span class="model-logo ${item.style}">${item.logo}</span><strong>${item.name}</strong></div><p>${item.description}</p><div class="catalog-meta"><span>${item.size}</span><span>${item.hardware}</span></div><button class="button button-outline catalog-deploy" data-model="${item.name}">Deploy model <span>→</span></button></article>`).join('');
+  const query = ($('#catalog-search')?.value || '').trim().toLowerCase();
+  const filtered = catalog.filter(item => `${item.name} ${item.family} ${item.description}`.toLowerCase().includes(query));
+  $('#catalog-grid').innerHTML = filtered.length ? filtered.map(item => `<article class="catalog-card"><div class="catalog-top"><span class="model-logo ${item.style}">${escapeHtml(item.logo)}</span><strong>${escapeHtml(item.name)}</strong></div><p>${escapeHtml(item.description)}</p><div class="catalog-meta"><span>${escapeHtml(item.size)}</span><span>${escapeHtml(item.hardware)}</span></div><button class="button button-outline catalog-deploy" data-model="${escapeHtml(item.name)}">Deploy model <span>→</span></button></article>`).join('') : '<div class="empty-state">No models match that search.</div>';
 }
 function renderKeys() {
-  $('#key-list').innerHTML = keys.map(key => `<div class="key-row"><span class="key-symbol">⌘</span><span class="key-detail"><strong>${escapeHtml(key.name)}</strong><small>${key.created}</small></span><code class="key-value">${key.value}</code></div>`).join('');
+  $('#key-list').innerHTML = keys.length ? keys.map((key, index) => `<div class="key-row"><span class="key-symbol">⌘</span><span class="key-detail"><strong>${escapeHtml(key.name)}</strong><small>${escapeHtml(key.created)}</small></span><code class="key-value">${escapeHtml(key.value)}</code><div class="key-actions"><button class="key-copy" data-copy-key="${index}">Copy</button><button class="key-delete" data-delete-key="${index}" aria-label="Delete ${escapeHtml(key.name)}">Delete</button></div></div>`).join('') : '<div class="empty-state">No API keys created.</div>';
 }
 function navigate(page) {
   const validPage = document.getElementById(`page-${page}`) ? page : 'overview';
@@ -48,6 +63,7 @@ function openDeploy(model) {
   if (model) $('#model-select').value = model;
   $('#deploy-dialog').showModal();
 }
+$('#deploy-dialog-close').addEventListener('click', () => $('#deploy-dialog').close());
 document.addEventListener('click', event => {
   const pageLink = event.target.closest('[data-page]');
   if (pageLink) {
@@ -73,6 +89,7 @@ $('#deploy-form').addEventListener('submit', event => {
   renderDeployments();
   $('#deploy-dialog').close();
   event.target.reset();
+  persist();
   toast(`${endpoint} added as a demo endpoint`);
 });
 $('#endpoint-name').addEventListener('input', event => event.target.setCustomValidity(''));
@@ -81,10 +98,48 @@ $('#create-key').addEventListener('click', () => {
   if (!name?.trim()) return;
   keys.unshift({ name: name.trim(), created: 'Just now', value: 'rc_demo_••••••••••••••••••••' });
   renderKeys();
+  persist();
   toast('Sample key added. This is not a real credential.');
 });
-document.addEventListener('click', event => {
-  if (event.target.closest('.row-menu')) toast('Deployment options are available in the full product.');
+$('#deployment-search')?.addEventListener('input', event => {
+  const query = event.target.value.trim().toLowerCase();
+  const rows = deployments.filter(item => `${item.model} ${item.endpoint}`.toLowerCase().includes(query));
+  $('#all-deployment-rows').innerHTML = rows.length ? rows.map(item => `<tr><td><div class="model-cell"><span class="model-logo ${item.style}">${escapeHtml(item.logo)}</span><span><strong>${escapeHtml(item.model)}</strong><small>${escapeHtml(item.endpoint)}</small></span></div></td><td><span class="status"><i></i>Running</span></td><td>${escapeHtml(item.requests)}</td><td>${escapeHtml(item.latency)}</td><td><button class="row-menu" data-delete-deployment="${escapeHtml(item.endpoint)}" aria-label="Delete ${escapeHtml(item.endpoint)}">···</button></td></tr>`).join('') : '<tr><td colspan="5"><div class="empty-state">No deployments match that search.</div></td></tr>';
+});
+$('#catalog-search')?.addEventListener('input', renderCatalog);
+document.addEventListener('click', async event => {
+  const deleteDeployment = event.target.closest('[data-delete-deployment]');
+  if (deleteDeployment) {
+    const endpoint = deleteDeployment.dataset.deleteDeployment;
+    if (!window.confirm(`Delete the demo endpoint "${endpoint}"?`)) return;
+    const index = deployments.findIndex(item => item.endpoint === endpoint);
+    if (index >= 0) deployments.splice(index, 1);
+    renderDeployments();
+    $('#deployment-search')?.dispatchEvent(new Event('input'));
+    persist();
+    toast('Demo endpoint deleted');
+    return;
+  }
+  const deleteKey = event.target.closest('[data-delete-key]');
+  if (deleteKey) {
+    const index = Number(deleteKey.dataset.deleteKey);
+    if (!window.confirm(`Delete the "${keys[index].name}" API key?`)) return;
+    keys.splice(index, 1);
+    renderKeys();
+    persist();
+    toast('API key deleted');
+    return;
+  }
+  const copyKey = event.target.closest('[data-copy-key]');
+  if (copyKey) {
+    const key = keys[Number(copyKey.dataset.copyKey)];
+    try {
+      await navigator.clipboard.writeText(key.value);
+      toast('Sample key copied');
+    } catch (_) {
+      toast('Clipboard access is unavailable');
+    }
+  }
 });
 renderDeployments();
 renderCatalog();
